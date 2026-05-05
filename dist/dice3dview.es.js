@@ -65842,4 +65842,4 @@ const Gt = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
 export {
   ct as default
 };
-//# sourceMappingURL=dice-box.es.js.map
+//# sourceMappingURL=dice3dview.es.js.map
