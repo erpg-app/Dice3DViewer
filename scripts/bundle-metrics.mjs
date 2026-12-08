@@ -64,6 +64,7 @@ export const collectBundleMetrics = ({ includePackage = false } = {}) => {
 		particles: measure('particles.js'),
 		presets: measure('particlePresets.js'),
 		irregular: measure('proceduralDice.js'),
+		timeline: measure('timeline.js'),
 		allJavaScript: compressedMetrics(allJavaScript),
 		adapters: compressedMetrics([path.join(dist, 'adapters/index.js')]),
 		assets: compressedMetrics(visit(path.join(dist, 'assets'))),

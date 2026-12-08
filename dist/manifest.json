@@ -4,7 +4,7 @@
     "src": "particlePresets.js"
   },
   "particles.js": {
-    "file": "chunks/particles-4bacccdf.js",
+    "file": "chunks/particles-857eb6f9.js",
     "src": "particles.js"
   },
   "proceduralDice.js": {
@@ -12,7 +12,7 @@
     "src": "proceduralDice.js"
   },
   "sceneWorker.js": {
-    "file": "chunks/sceneWorker-33f8ebd0.js",
+    "file": "chunks/sceneWorker-0e5bd1aa.js",
     "src": "sceneWorker.js"
   },
   "src/index.ts": {
@@ -23,5 +23,9 @@
   "style.css": {
     "file": "dice3dview.css",
     "src": "style.css"
+  },
+  "timeline.js": {
+    "file": "chunks/timeline-d27390b0.js",
+    "src": "timeline.js"
   }
 }

@@ -3,14 +3,20 @@ import { normalizeDisplayRequest, getDisplayBodyCount } from './displayRequest'
 import { DisplayCancelledError, isDisplayCancelledError, rethrowPresentationError } from './errors'
 import { WorkerRenderer } from './renderers/WorkerRenderer'
 import { loadModule } from './loadModule'
-import { irregularUrl, particlesUrl, presetsUrl, sceneUrl } from './runtimeAssets'
+import { irregularUrl, particlesUrl, presetsUrl, sceneUrl, timelineUrl } from './runtimeAssets'
 import { ThemeRepository } from './themeRepository'
-import {
-	createTimelineProgressTracker,
-	dispatchTimelineProgress,
-	normalizeDisplayTimelineRequest,
-	planDiceTimeline
-} from './timeline'
+type TimelineModule = typeof import('./timeline')
+
+let timelineModule: Promise<TimelineModule> | undefined
+/**
+ * The timeline planner is only needed by `displayTimeline`: it ships as its
+ * own chunk, fetched in the background by `init()` so a plain `display()`
+ * never waits for it and a timeline rarely does.
+ */
+const loadTimeline = (): Promise<TimelineModule> => timelineModule ??= loadModule<TimelineModule>(timelineUrl().href).catch(error => {
+	timelineModule = undefined
+	throw error
+})
 import { createUpdatedViewerOptions, createViewerOptions, validateViewerOptions } from './timelineOptions'
 import { diceLookOptions } from './diceLook'
 import type {
@@ -67,6 +73,7 @@ export class DiceResultViewer {
 	}
 
 	async #initialize(): Promise<this> {
+		loadTimeline().catch(() => {})
 		await Promise.all([
 			this.#ensureRenderer(),
 			...[this.#options.theme, ...this.#options.preloadThemes].map(theme => this.#themes.load(theme))
@@ -115,6 +122,8 @@ export class DiceResultViewer {
 	}
 
 	async displayTimeline(request: DisplayTimelineRequest): Promise<DisplayTimelineResult> {
+		this.#assertUsable()
+		const { createTimelineProgressTracker, dispatchTimelineProgress, normalizeDisplayTimelineRequest, planDiceTimeline } = await loadTimeline()
 		this.#assertUsable()
 		const normalized = normalizeDisplayTimelineRequest(request, this.#options)
 		const bodyCount = getDisplayBodyCount(normalized.dice)

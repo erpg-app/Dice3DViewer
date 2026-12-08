@@ -111,6 +111,27 @@ export const drain = <T>(steps: Steps<T>): T => {
 	}
 }
 
+let yieldPort: MessagePort | undefined
+const yielded: Array<() => void> = []
+
+/**
+ * Hands control back to the host for one task. A posted message is not subject
+ * to the ≥4 ms clamp browsers apply to nested `setTimeout(0)` (after five
+ * levels), which would otherwise add idle gaps between slices of a big throw.
+ */
+const yieldToHost = (): Promise<void> => new Promise<void>(resolve => {
+	if(typeof MessageChannel !== 'function') return void setTimeout(resolve, 0)
+	if(!yieldPort) {
+		const channel = new MessageChannel()
+		channel.port1.onmessage = () => yielded.shift()?.()
+		// Node keeps a listening port alive; a browser ignores this.
+		;(channel.port1 as { unref?: () => void }).unref?.()
+		yieldPort = channel.port2
+	}
+	yielded.push(resolve)
+	yieldPort.postMessage(0)
+})
+
 /**
  * Runs a stepping computation in slices of `sliceMs`, yielding to the page in
  * between, so a large throw never blocks rendering or input. Small throws end
@@ -124,7 +145,7 @@ export const runSliced = async <T>(steps: Steps<T>, signal?: AbortSignal, sliceM
 			if(next.done) return next.value
 			if(performance.now() - started >= sliceMs) break
 		}
-		await new Promise<void>(resolve => setTimeout(resolve, 0))
+		await yieldToHost()
 		if(signal?.aborted) throw new DisplayCancelledError()
 	}
 }

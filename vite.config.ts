@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { build, transform } from 'esbuild'
 import { defineConfig, searchForWorkspaceRoot, type Plugin, type UserConfig } from 'vite'
+import { compactGLSL } from './scripts/compact-glsl.mjs'
 import dts from 'vite-plugin-dts'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
@@ -16,7 +17,7 @@ const restoreNativeImport = (code: string): string =>
 	code.replaceAll('__dice3dNativeImport__(', 'import(/* @vite-ignore */ /* webpackIgnore: true */ ')
 
 const compactShaders = (code: string): string => code.replace(/`([^`$]*\bvoid main\b[^`$]*)`/g, (_, source: string) =>
-	`\`${source.split('\n').map(line => line.replace(/\/\/.*$/, '').trim()).filter(Boolean).join('\n')}\``)
+	`\`${compactGLSL(source)}\``)
 
 /** A consuming bundler can relocate these ESM assets without following their imports. */
 const standaloneRuntime = (): Plugin => {
@@ -33,7 +34,8 @@ const standaloneRuntime = (): Plugin => {
 				sceneUrl: 'src/renderers/sceneWorker.ts',
 				particlesUrl: 'src/render/particles.ts',
 				presetsUrl: 'src/render/particlePresets.ts',
-				irregularUrl: 'src/render/proceduralDice.ts'
+				irregularUrl: 'src/render/proceduralDice.ts',
+				timelineUrl: 'src/timeline.ts'
 			}
 			const urls = await Promise.all(Object.entries(entries).map(async ([name, entry]) => {
 				const result = await build({

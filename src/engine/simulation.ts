@@ -156,6 +156,13 @@ const FLOOR_IMPACT_SPEED = 2.5
 const SLOP = 0.004
 const POSITION_CORRECTION = 0.6
 const RESTITUTION_THRESHOLD = 1
+/**
+ * Slack on the SAT pruning bounds. The inscribed sphere of each body gives a
+ * cheap lower bound of an axis' overlap; axes whose bound already rules them
+ * out are skipped. The slack absorbs roundoff, so pruning never changes the
+ * outcome: keyframes stay bit-identical.
+ */
+const PRUNE_EPS = 1e-7
 
 /** Flat, cache-friendly copy of a DiceShape. */
 interface ShapeData {
@@ -173,6 +180,8 @@ interface ShapeData {
 	readonly dirCount: number
 	readonly dirs: Float64Array
 	readonly radius: number
+	/** Radius of the inscribed sphere around the centre (smallest face distance). */
+	readonly inner: number
 	readonly readDown: boolean
 }
 
@@ -203,6 +212,7 @@ const shapeData = (shape: DiceShape): ShapeData => {
 		dirCount: shape.edgeDirs.length,
 		dirs: Float64Array.from(shape.edgeDirs.flat()),
 		radius: shape.radius,
+		inner: Math.max(0, Math.min(...shape.faces.map(face => face.d))),
 		readDown: shape.readDown
 	}
 	shapeCache.set(shape, data)
@@ -498,6 +508,8 @@ export function* simulateSteps(inputs: readonly SimulationBody[], options: Simul
 	const floorImpacted = new Map<number, number>()
 	bodies.forEach((body, index) => { body.index = index })
 	const deepest = new Map<number, Contact>()
+	// Last separating axis of each pair (see collideHulls).
+	const separating = new Map<number, number>()
 	const wallHits = new Set<number>()
 	// The settle budget (maxTime) is measured from the last planned release;
 	// explosion children get the same budget from their own birth.
@@ -667,8 +679,8 @@ export function* simulateSteps(inputs: readonly SimulationBody[], options: Simul
 				if(dx * dx + dy * dy + dz * dz > reach * reach) continue
 				const lo = i < j ? i : j, hi = i < j ? j : i
 				const before = contactCount
-				collideHulls(bodies[lo]!, bodies[hi]!, options, margin)
 				const key = lo * 1024 + hi
+				collideHulls(bodies[lo]!, bodies[hi]!, options, margin, separating, key)
 				for(let k = before; k < contactCount; k++) pool[k]!.key = key
 			}
 		}
@@ -925,15 +937,72 @@ export function* simulateSteps(inputs: readonly SimulationBody[], options: Simul
 	}
 }
 
-function collideHulls(A: Body, B: Body, options: SimulationOptions, margin: number): void {
+/** Encodes a SAT axis: a face of A, a face of B, or the edge directions i of A and j of B. */
+const FACE_B = 1 << 20, EDGE = 1 << 21
+
+/** Overlap along a cached axis (see `collideHulls`). */
+const axisOverlap = (A: Body, B: Body, axis: number): number => {
+	const da = A.data, db = B.data
+	if(axis < FACE_B) {
+		const i = axis * 3
+		return A.worldOffsets[axis]! - minProjection(B.worldVerts, db.vertCount, A.worldNormals[i]!, A.worldNormals[i + 1]!, A.worldNormals[i + 2]!)
+	}
+	if(axis < EDGE) {
+		const f = axis - FACE_B, i = f * 3
+		return B.worldOffsets[f]! - minProjection(A.worldVerts, da.vertCount, B.worldNormals[i]!, B.worldNormals[i + 1]!, B.worldNormals[i + 2]!)
+	}
+	if(edgeAxis(A, B, (axis - EDGE) >> 10, (axis - EDGE) & 1023) < 0) return Infinity
+	return maxProjection(B.worldVerts, db.vertCount, NX, NY, NZ) - minProjection(A.worldVerts, da.vertCount, NX, NY, NZ)
+}
+
+let NX = 0, NY = 0, NZ = 0
+/**
+ * Unit axis across edge direction i of A and j of B, oriented from B towards
+ * A, into NX/NY/NZ. Returns how far A's centre lies along it, or -1 when the
+ * edges are parallel.
+ */
+const edgeAxis = (A: Body, B: Body, i: number, j: number): number => {
+	const a = A.worldDirs, b = B.worldDirs
+	const ax = a[i * 3]!, ay = a[i * 3 + 1]!, az = a[i * 3 + 2]!
+	const bx = b[j * 3]!, by = b[j * 3 + 1]!, bz = b[j * 3 + 2]!
+	let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx
+	const l2 = nx * nx + ny * ny + nz * nz
+	if(l2 < 1e-6) return -1
+	const inv = 1 / Math.sqrt(l2)
+	nx *= inv; ny *= inv; nz *= inv
+	let along = nx * (A.px - B.px) + ny * (A.py - B.py) + nz * (A.pz - B.pz)
+	if(along < 0) { nx = -nx; ny = -ny; nz = -nz; along = -along }
+	NX = nx; NY = ny; NZ = nz
+	return along
+}
+
+/**
+ * SAT between two hulls. A pair that is separated adds no contact, whichever
+ * axis proves it, so the axis that separated the pair last step is tried
+ * first (bodies move little between steps): same contacts, far fewer axes.
+ */
+function collideHulls(A: Body, B: Body, options: SimulationOptions, margin: number, separating: Map<number, number>, key: number): void {
 	const da = A.data, db = B.data
 	const va = A.worldVerts, vb = B.worldVerts
+	const cached = separating.get(key)
+	if(cached !== undefined) {
+		if(axisOverlap(A, B, cached) < -margin) return
+		separating.delete(key)
+	}
 	let bestFace = Infinity, faceOwner = 0, faceIndex = -1
+	const inA = da.inner, inB = db.inner
+	const floor = -margin
 	for(let f = 0; f < da.faceCount; f++) {
 		const i = f * 3
 		const nx = A.worldNormals[i]!, ny = A.worldNormals[i + 1]!, nz = A.worldNormals[i + 2]!
+		// overlap >= offset - n·pB + inB (B's inscribed sphere reaches below its centre).
+		const bound = A.worldOffsets[f]! - (nx * B.px + ny * B.py + nz * B.pz) + inB - PRUNE_EPS
+		if(bound >= floor && bound >= bestFace) continue
 		const overlap = A.worldOffsets[f]! - minProjection(vb, db.vertCount, nx, ny, nz)
-		if(overlap < -margin) return
+		if(overlap < -margin) {
+			separating.set(key, f)
+			return
+		}
 		if(overlap < bestFace) {
 			bestFace = overlap
 			faceOwner = 0
@@ -943,8 +1012,13 @@ function collideHulls(A: Body, B: Body, options: SimulationOptions, margin: numb
 	for(let f = 0; f < db.faceCount; f++) {
 		const i = f * 3
 		const nx = B.worldNormals[i]!, ny = B.worldNormals[i + 1]!, nz = B.worldNormals[i + 2]!
+		const bound = B.worldOffsets[f]! - (nx * A.px + ny * A.py + nz * A.pz) + inA - PRUNE_EPS
+		if(bound >= floor && bound >= bestFace - 0.002) continue
 		const overlap = B.worldOffsets[f]! - minProjection(va, da.vertCount, nx, ny, nz)
-		if(overlap < -margin) return
+		if(overlap < -margin) {
+			separating.set(key, FACE_B + f)
+			return
+		}
 		if(overlap < bestFace - 0.002) {
 			bestFace = overlap
 			faceOwner = 1
@@ -952,19 +1026,27 @@ function collideHulls(A: Body, B: Body, options: SimulationOptions, margin: numb
 		}
 	}
 	let bestEdge = Infinity, ex = 0, ey = 0, ez = 0, edgeA = -1, edgeB = -1
-	const cdx = A.px - B.px, cdy = A.py - B.py, cdz = A.pz - B.pz
+	// An edge axis matters only when it separates, or beats both the best edge
+	// so far and the face axes by the margin used below to prefer an edge.
+	const faceCut = bestFace - 0.01
+	const inner = inA + inB - PRUNE_EPS
 	for(let i = 0; i < da.dirCount; i++) {
-		const ax = A.worldDirs[i * 3]!, ay = A.worldDirs[i * 3 + 1]!, az = A.worldDirs[i * 3 + 2]!
 		for(let j = 0; j < db.dirCount; j++) {
-			const bx = B.worldDirs[j * 3]!, by = B.worldDirs[j * 3 + 1]!, bz = B.worldDirs[j * 3 + 2]!
-			let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx
-			const l2 = nx * nx + ny * ny + nz * nz
-			if(l2 < 1e-6) continue
-			const inv = 1 / Math.sqrt(l2)
-			nx *= inv; ny *= inv; nz *= inv
-			if(nx * cdx + ny * cdy + nz * cdz < 0) { nx = -nx; ny = -ny; nz = -nz }
-			const overlap = maxProjection(vb, db.vertCount, nx, ny, nz) - minProjection(va, da.vertCount, nx, ny, nz)
-			if(overlap < -margin) return
+			const along = edgeAxis(A, B, i, j)
+			if(along < 0) continue
+			const nx = NX, ny = NY, nz = NZ
+			const cut = bestEdge < faceCut ? bestEdge : faceCut
+			// overlap = maxB - minA >= (n·pB + inB) - (n·pA - inA).
+			let bound = inner - along
+			if(bound >= floor && bound >= cut) continue
+			const maxB = maxProjection(vb, db.vertCount, nx, ny, nz)
+			bound = maxB - (nx * A.px + ny * A.py + nz * A.pz) + inA - PRUNE_EPS
+			if(bound >= floor && bound >= cut) continue
+			const overlap = maxB - minProjection(va, da.vertCount, nx, ny, nz)
+			if(overlap < -margin) {
+				separating.set(key, EDGE + (i << 10) + j)
+				return
+			}
 			if(overlap < bestEdge) {
 				bestEdge = overlap
 				ex = nx; ey = ny; ez = nz

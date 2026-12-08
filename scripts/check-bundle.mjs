@@ -8,7 +8,7 @@ const dist = path.join(root, 'dist')
 
 /** Compressed-size budgets (bytes, gzip level 9). */
 const BUDGETS = Object.freeze({
-	libraryGzip: 15 * 1024,
+	libraryGzip: 12 * 1024,
 	/** Shared by the worker and the main-thread fallback. */
 	rendererGzip: 38 * 1024,
 	/** Optional particle engine (shaders of 20 shapes and the image atlas), fetched only when `particles` is used. */
@@ -17,6 +17,8 @@ const BUDGETS = Object.freeze({
 	presetsGzip: 8 * 1024,
 	/** Procedural dice (d3, d5, d7, d14, d16, d24, d30), fetched only when one of them is rolled. */
 	irregularGzip: 4 * 1024,
+	/** Timeline planner, fetched in the background by `init()` and needed only by `displayTimeline`. */
+	timelineGzip: 5 * 1024,
 	adaptersGzip: 3 * 1024
 })
 
@@ -59,7 +61,7 @@ const adapterSource = readFileSync(path.join(dist, 'adapters/index.js'), 'utf8')
 if(/DiceResultViewer|getContext|WebGL/.test(adapterSource)) fail('the adapters entrypoint contains renderer code.')
 
 const manifest = JSON.parse(readFileSync(path.join(dist, 'manifest.json'), 'utf8'))
-const runtimeAssets = ['sceneWorker.js', 'particles.js', 'particlePresets.js', 'proceduralDice.js']
+const runtimeAssets = ['sceneWorker.js', 'particles.js', 'particlePresets.js', 'proceduralDice.js', 'timeline.js']
 const initial = staticClosure(['src/index.ts'], manifest)
 const librarySource = readFileSync(path.join(dist, 'dice3dview.es.js'), 'utf8')
 for(const key of runtimeAssets) {
@@ -83,7 +85,8 @@ if(metrics.renderer.gzipBytes > BUDGETS.rendererGzip) fail(`renderer is ${metric
 if(metrics.particles.gzipBytes > BUDGETS.particlesGzip) fail(`particle chunk is ${metrics.particles.gzipBytes} B gzip (budget ${BUDGETS.particlesGzip}).`)
 if(metrics.presets.gzipBytes > BUDGETS.presetsGzip) fail(`presets chunk is ${metrics.presets.gzipBytes} B gzip (budget ${BUDGETS.presetsGzip}).`)
 if(metrics.irregular.gzipBytes > BUDGETS.irregularGzip) fail(`procedural dice chunk is ${metrics.irregular.gzipBytes} B gzip (budget ${BUDGETS.irregularGzip}).`)
+if(metrics.timeline.gzipBytes > BUDGETS.timelineGzip) fail(`timeline chunk is ${metrics.timeline.gzipBytes} B gzip (budget ${BUDGETS.timelineGzip}).`)
 if(metrics.adapters.gzipBytes > BUDGETS.adaptersGzip) fail(`adapters entry is ${metrics.adapters.gzipBytes} B gzip (budget ${BUDGETS.adaptersGzip}).`)
 
-console.log(JSON.stringify({ library: metrics.library, renderer: metrics.renderer, particles: metrics.particles, presets: metrics.presets, irregular: metrics.irregular, adapters: metrics.adapters, budgets: BUDGETS }, null, 2))
+console.log(JSON.stringify({ library: metrics.library, renderer: metrics.renderer, particles: metrics.particles, presets: metrics.presets, irregular: metrics.irregular, timeline: metrics.timeline, adapters: metrics.adapters, budgets: BUDGETS }, null, 2))
 console.log('Bundle structure passed: shared renderer, optional effects, renderer-free adapters and size budgets.')
