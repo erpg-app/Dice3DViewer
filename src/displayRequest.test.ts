@@ -10,6 +10,18 @@ const defaults = {
 } as Pick<RequiredViewerOptions, 'mode' | 'theme' | 'themeColor'>
 
 describe('display-only request contract', () => {
+	it('keeps invertSkin only on the dice that ask for it', () => {
+		const request = normalizeDisplayRequest({
+			id: 'duality',
+			dice: [
+				{ id: 'hope', sides: 12, value: 6 },
+				{ id: 'fear', sides: 12, value: 1, invertSkin: true }
+			]
+		}, defaults)
+		assert.equal('invertSkin' in request.dice[0]!, false)
+		assert.equal(request.dice[1]?.invertSkin, true)
+	})
+
 	it('accepts d2 values 1 and 2', () => {
 		assert.equal(normalizeDisplaySides(2), 2)
 		assert.equal(normalizeDisplayValue(1, 2), 1)

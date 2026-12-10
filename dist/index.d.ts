@@ -263,6 +263,8 @@ export declare interface DiceSkinOptions {
      * runes, glitter. It may flow on its own while the first stays still.
      */
     readonly detail?: DiceSkinLayer;
+    /** Images in inverted colors (skin and detail). Set per die with `ResolvedDie.invertSkin`. */
+    readonly invert?: boolean;
 }
 
 export declare type DiceTimelineEvent = RollTimelineEvent | RerollTimelineEvent | ExplodeTimelineEvent | TransformTimelineEvent | IncludeTimelineEvent | ExcludeTimelineEvent | ClassifyTimelineEvent;
@@ -635,6 +637,12 @@ export declare interface ResolvedDie {
     readonly discarded?: boolean;
     readonly theme?: string;
     readonly themeColor?: string;
+    /**
+     * Draws this die with the skin images in inverted colors (the photographic
+     * negative), e.g. Daggerheart's Fear die beside the Hope die of the same
+     * skin. Combine with the inverted `themeColor`. No effect without a skin.
+     */
+    readonly invertSkin?: boolean;
 }
 
 export declare interface ResolvedThemeConfig extends ThemeConfig {
@@ -803,6 +811,12 @@ export declare interface TimelineDieDefinition {
     readonly sides: DiceSides;
     readonly theme?: string;
     readonly themeColor?: string;
+    /**
+     * Draws this die with the skin images in inverted colors (the photographic
+     * negative), e.g. Daggerheart's Fear die beside the Hope die of the same
+     * skin. Combine with the inverted `themeColor`. No effect without a skin.
+     */
+    readonly invertSkin?: boolean;
 }
 
 export declare type TimelineEffectName = keyof NormalizedTimelineOptions['effects'];

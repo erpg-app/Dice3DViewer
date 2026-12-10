@@ -28,6 +28,12 @@ export interface ResolvedDie {
 	readonly discarded?: boolean
 	readonly theme?: string
 	readonly themeColor?: string
+	/**
+	 * Draws this die with the skin images in inverted colors (the photographic
+	 * negative), e.g. Daggerheart's Fear die beside the Hope die of the same
+	 * skin. Combine with the inverted `themeColor`. No effect without a skin.
+	 */
+	readonly invertSkin?: boolean
 }
 
 export interface DisplayRequest {
@@ -148,6 +154,12 @@ export interface TimelineDieDefinition {
 	readonly sides: DiceSides
 	readonly theme?: string
 	readonly themeColor?: string
+	/**
+	 * Draws this die with the skin images in inverted colors (the photographic
+	 * negative), e.g. Daggerheart's Fear die beside the Hope die of the same
+	 * skin. Combine with the inverted `themeColor`. No effect without a skin.
+	 */
+	readonly invertSkin?: boolean
 }
 
 interface DiceTimelineEventBase {
@@ -349,6 +361,8 @@ export interface DiceSkinOptions {
 	 * runes, glitter. It may flow on its own while the first stays still.
 	 */
 	readonly detail?: DiceSkinLayer
+	/** Images in inverted colors (skin and detail). Set per die with `ResolvedDie.invertSkin`. */
+	readonly invert?: boolean
 }
 
 /** One more image layered over the skin (same wrapping as the skin itself). */
@@ -712,7 +726,9 @@ export interface ViewerOptions {
 	readonly timeline?: TimelineOptions
 }
 
-export interface NormalizedResolvedDie extends Required<Pick<ResolvedDie, 'id' | 'sides' | 'value' | 'discarded' | 'theme' | 'themeColor'>> {}
+export interface NormalizedResolvedDie extends Required<Pick<ResolvedDie, 'id' | 'sides' | 'value' | 'discarded' | 'theme' | 'themeColor'>> {
+	readonly invertSkin?: boolean
+}
 
 export interface NormalizedDisplayRequest {
 	readonly id: string

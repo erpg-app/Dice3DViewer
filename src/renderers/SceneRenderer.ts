@@ -547,8 +547,10 @@ export class SceneRenderer implements DisplayRenderer {
 			value: die.value,
 			discarded: Boolean(die.discarded),
 			theme: die.theme ?? config.theme,
-			themeColor: die.themeColor ?? options.themeColor
+			themeColor: die.themeColor ?? options.themeColor,
+			...(die.invertSkin ? { invertSkin: true } : {})
 		}
+		const skin = normalized.invertSkin && options.skin ? { ...options.skin, invert: true } : options.skin
 		const entries: Entry[] = []
 		const base = {
 			die: { sides: normalized.sides, value: normalized.value },
@@ -559,7 +561,7 @@ export class SceneRenderer implements DisplayRenderer {
 			scale: 1,
 			saturation: normalized.discarded ? DISCARDED_SATURATION : 1
 		}
-		const recipe = (type: VisualRecipe['type']): VisualRecipe => ({ config, themeColor: normalized.themeColor, skin: options.skin, mask: options.finish?.mask ?? null, type })
+		const recipe = (type: VisualRecipe['type']): VisualRecipe => ({ config, themeColor: normalized.themeColor, skin, mask: options.finish?.mask ?? null, type })
 		if(normalized.sides === 2) {
 			const coin = recipe('coin')
 			const visual = await this.#buildVisual(coin)

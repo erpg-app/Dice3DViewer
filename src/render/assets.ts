@@ -78,7 +78,7 @@ type MaskFields = Pick<SurfaceMaterial, 'mask' | 'maskMode' | 'maskScale' | 'mas
 
 /** Cache key part for a skin (empty without one). */
 const skinKey = (skin: DiceSkinOptions | null): string =>
-	skin ? JSON.stringify([skin.texture, skin.scale ?? 1, skin.blend ?? 'normal', skin.opacity ?? 1, skin.labels ?? 'auto', skin.detail ?? 0]) : ''
+	skin ? JSON.stringify([skin.texture, skin.scale ?? 1, skin.blend ?? 'normal', skin.opacity ?? 1, skin.labels ?? 'auto', skin.detail ?? 0, skin.invert === true]) : ''
 
 const resolveAsset = (basePath: string, value: string): string =>
 	/^(?:data:|https?:|blob:|\/)/.test(value) ? value : `${basePath}/${value}`
@@ -193,12 +193,21 @@ export class AssetLibrary {
 	 * Custom skin image as a repeatable 512² tile (any source size works on
 	 * WebGL1) with its mean luminance, used to keep numbers readable.
 	 */
-	skin(url: string): Promise<{ readonly texture: GLTexture; readonly luminance: number }> {
-		const cached = this.#skins.get(url)
+	skin(url: string, invert = false): Promise<{ readonly texture: GLTexture; readonly luminance: number }> {
+		const key = invert ? `invert|${url}` : url
+		const cached = this.#skins.get(key)
 		if(cached) return cached
 		const pending = this.#loadImage(url).then(image => {
 			const surface = createTextureCanvas(512, 512)
-			getTextureContext(surface)?.drawImage(image, 0, 0, 512, 512)
+			const surfaceContext = getTextureContext(surface)
+			surfaceContext?.drawImage(image, 0, 0, 512, 512)
+			if(invert && surfaceContext) {
+				// Photographic negative of the image; alpha stays as drawn.
+				surfaceContext.globalCompositeOperation = 'difference'
+				surfaceContext.fillStyle = '#ffffff'
+				surfaceContext.fillRect(0, 0, 512, 512)
+				surfaceContext.globalCompositeOperation = 'source-over'
+			}
 			let luminance = 0.5
 			const probe = createTextureCanvas(16, 16)
 			const context = getTextureContext(probe, { willReadFrequently: true })
@@ -211,8 +220,8 @@ export class AssetLibrary {
 			}
 			return { texture: this.#gl.createTexture(surface), luminance }
 		})
-		this.#skins.set(url, pending)
-		pending.catch(() => this.#skins.delete(url))
+		this.#skins.set(key, pending)
+		pending.catch(() => this.#skins.delete(key))
 		return pending
 	}
 
@@ -227,7 +236,7 @@ export class AssetLibrary {
 	 */
 	async #skinLayer(skin: DiceSkinOptions | null, base: Vec3): Promise<{ readonly fields: SkinFields; readonly lightBody: boolean | null }> {
 		const data = skin
-			? await this.skin(skin.texture).catch((error: unknown) => {
+			? await this.skin(skin.texture, skin.invert === true).catch((error: unknown) => {
 				console.warn('[DiceResultViewer] Skin texture unavailable; using the theme surface.', error)
 				return null
 			})
@@ -241,7 +250,7 @@ export class AssetLibrary {
 		const labels = skin.labels ?? 'auto'
 		const lightBody = labels === 'auto' ? body > 0.5 : labels === 'dark'
 		const detail = skin.detail
-		const detailData = detail ? await this.skin(detail.texture).catch(() => null) : null
+		const detailData = detail ? await this.skin(detail.texture, skin.invert === true).catch(() => null) : null
 		return {
 			lightBody,
 			fields: {

@@ -12,7 +12,7 @@
     "src": "proceduralDice.js"
   },
   "sceneWorker.js": {
-    "file": "chunks/sceneWorker-0e5bd1aa.js",
+    "file": "chunks/sceneWorker-d94d9318.js",
     "src": "sceneWorker.js"
   },
   "src/index.ts": {
@@ -25,7 +25,7 @@
     "src": "style.css"
   },
   "timeline.js": {
-    "file": "chunks/timeline-d27390b0.js",
+    "file": "chunks/timeline-1abc871a.js",
     "src": "timeline.js"
   }
 }

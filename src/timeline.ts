@@ -21,6 +21,7 @@ export interface NormalizedTimelineDieDefinition {
 	readonly sides: TimelineDieDefinition['sides']
 	readonly theme: string
 	readonly themeColor: string
+	readonly invertSkin?: boolean
 }
 
 export interface NormalizedDisplayTimelineRequest {
@@ -145,7 +146,8 @@ export const normalizeDisplayTimelineRequest = (
 			id: dieId,
 			sides: normalizeDisplaySides(die.sides),
 			theme: die.theme || defaults.theme,
-			themeColor: die.themeColor || defaults.themeColor
+			themeColor: die.themeColor || defaults.themeColor,
+			...(die.invertSkin === true ? { invertSkin: true } : {})
 		})
 	})
 	return Object.freeze({
@@ -195,7 +197,8 @@ const freezeDie = (state: DieState, value: number, discarded = state.discarded):
 	value,
 	discarded,
 	theme: state.definition.theme,
-	themeColor: state.definition.themeColor
+	themeColor: state.definition.themeColor,
+	...(state.definition.invertSkin ? { invertSkin: true } : {})
 })
 
 export const planDiceTimeline = (

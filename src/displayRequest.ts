@@ -63,7 +63,8 @@ const normalizeDie = (
 		value: normalizeDisplayValue(die.value, sides),
 		discarded: Boolean(die.discarded),
 		theme: die.theme || defaults.theme,
-		themeColor: die.themeColor || defaults.themeColor
+		themeColor: die.themeColor || defaults.themeColor,
+		...(die.invertSkin === true ? { invertSkin: true } : {})
 	})
 }
 
