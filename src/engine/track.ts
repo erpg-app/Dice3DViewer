@@ -1,4 +1,4 @@
-import { IDENTITY_QUAT, lerp3, qnlerp, qslerp, type Quat, type ReadonlyQuat, type ReadonlyVec3, type Vec3 } from './vector'
+import { IDENTITY_QUAT, lerp3, qmul, qnlerp, qslerp, type Quat, type ReadonlyQuat, type ReadonlyVec3, type Vec3 } from './vector'
 import type { SimulationMarker } from './simulation'
 
 /**
@@ -57,14 +57,7 @@ export const sampleTrack = (track: Track, body: number, frame: number): TrackPos
 	return {
 		visible: f >= (track.releaseFrames[body] ?? 0),
 		position,
-		rotation: multiplyQuat(physical, offset),
+		rotation: qmul(physical, offset),
 		scale
 	}
 }
-
-const multiplyQuat = (a: ReadonlyQuat, b: ReadonlyQuat): Quat => [
-	a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
-	a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
-	a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
-	a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]
-]

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { getPolyhedralModelCacheKey } from './render/assets'
-import { assertThemeConfig } from './themeRepository'
+import { assertThemeConfig, ThemeRepository } from './themeRepository'
 import {
 	createUpdatedViewerOptions,
 	createViewerOptions,
@@ -79,5 +79,57 @@ describe('viewer and theme configuration boundaries', () => {
 			meshFilePath: 'https://themes.example/second/default.json'
 		} as ResolvedThemeConfig
 		assert.notEqual(getPolyhedralModelCacheKey(first), getPolyhedralModelCacheKey(second))
+	})
+})
+
+describe('theme configuration cache', () => {
+	const response = () => Response.json({ material: { type: 'color' }, diceAvailable: ['d6'] })
+
+	it('shares requests across look updates and refreshes only changed external paths', async t => {
+		const fetch = t.mock.method(globalThis, 'fetch', async () => response())
+		const options = createViewerOptions({ externalThemes: { a: '/first', b: '/stable' } })
+		const themes = new ThemeRepository(options)
+		const a = themes.load('a')
+		const b = themes.load('b')
+		themes.updateOptions(createUpdatedViewerOptions(options, { themeColor: '#006699' }))
+		assert.equal(themes.load('a'), a)
+		await Promise.all([a, b])
+		themes.updateOptions(createUpdatedViewerOptions(options, { externalThemes: { a: '/next', b: '/stable' } }))
+		assert.equal(themes.load('b'), b)
+		assert.equal((await themes.load('a')).basePath, '/next')
+		assert.equal(fetch.mock.callCount(), 3)
+	})
+
+	it('uses one asset root throughout a pending request and respects later origin changes', async t => {
+		t.mock.method(globalThis, 'fetch', async () => response())
+		const options = createViewerOptions({ assetPath: '/first/' })
+		const themes = new ThemeRepository(options)
+		const pending = themes.load('a')
+		const updated = createUpdatedViewerOptions(options, { assetPath: '/next/' })
+		themes.updateOptions(updated)
+		assert.equal((await pending).meshFilePath, '/first/themes/default/default.json')
+		assert.equal((await themes.load('a')).basePath, '/next/themes/a')
+		themes.updateOptions(createUpdatedViewerOptions(updated, { origin: 'https://themes.example' }))
+		assert.equal((await themes.load('a')).basePath, 'https://themes.example/next/themes/a')
+	})
+
+	it('retries a failed request without letting a late failure evict its replacement', async t => {
+		let fail!: (reason: Error) => void
+		const pending = new Promise<Response>((_, reject) => { fail = reject })
+		const fetch = t.mock.method(globalThis, 'fetch', async () => response())
+		fetch.mock.mockImplementationOnce(() => pending)
+		const options = createViewerOptions({})
+		const themes = new ThemeRepository(options)
+		const original = themes.load('a')
+		themes.updateOptions(createUpdatedViewerOptions(options, { externalThemes: { a: '/new' } }))
+		const replacement = themes.load('a')
+		fail(new Error('offline'))
+		await assert.rejects(original, /offline/)
+		assert.equal(themes.load('a'), replacement)
+		await replacement
+		fetch.mock.mockImplementationOnce(async () => new Response(null, { status: 503 }))
+		await assert.rejects(themes.load('b'), /503/)
+		await themes.load('b')
+		assert.equal(fetch.mock.callCount(), 4)
 	})
 })

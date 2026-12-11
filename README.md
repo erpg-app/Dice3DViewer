@@ -4,7 +4,7 @@ Camada TypeScript de apresentação 3D para resultados de dados já resolvidos.
 
 O `@erpg/dicecore` interpreta a fórmula e decide os resultados; o `@erpg/dice3dview` recebe esses valores prontos e apenas os apresenta. A biblioteca não interpreta notação, não sorteia valores e não usa a face física como fonte do resultado.
 
-Versão atual: **3.0.0-alpha.1**.
+Versão atual: **3.0.0-alpha.2**.
 
 > A v3 é um upgrade major: a mesma API pública, sem Babylon.js e sem Havok.
 > O renderizador WebGL e a física determinística rodam em um Web Worker
@@ -49,16 +49,16 @@ A lista completa de mudanças e o que foi descontinuado estão no
 
 ## Instalação
 
-Instale a versão publicada no npm:
+Para instalar esta prévia da v3, use a tag do GitHub.
+
+```bash
+npm install github:erpg-app/Dice3DViewer#v3.0.0-alpha.2
+```
+
+O comando abaixo instala a versão marcada como `latest` no registro npm, atualmente da série 2.x.
 
 ```bash
 npm install @erpg/dice3dview
-```
-
-Para consumir diretamente uma tag do repositório:
-
-```bash
-npm install github:erpg-app/Dice3DViewer#v3.0.0-alpha.1
 ```
 
 ```ts

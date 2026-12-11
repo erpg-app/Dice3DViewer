@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
-import { chooseSymmetry, createShape, faceTargetQuaternion, findFace, planesFromCollider } from './engine/shape'
-import { qmul, qrot, quatFromAxisAngle, type Vec3 } from './engine/vector'
+import { chooseSymmetry, chooseValueSymmetry, createShape, faceTargetQuaternion, findFace, planesFromCollider, readFace } from './engine/shape'
+import { qmul, qnormalize, qrot, quatFromAxisAngle, type Quat, type Vec3 } from './engine/vector'
 
 interface SerializedMesh { readonly name: string; readonly positions: number[]; readonly indices: number[] }
 const themes = new URL('../public/assets/dice-box/themes/', import.meta.url)
@@ -56,6 +56,27 @@ describe('label orientation of the default theme', () => {
 					assert.ok(-screenUp[2] >= Math.cos((limit + 2) * Math.PI / 180), `${type} ${face.value}, yaw step ${step}`)
 				}
 			}
+		}
+	})
+
+	it('keeps the requested face on edge landings, including those requiring inverse symmetries', () => {
+		// Final physical rotations from the 390 x 844 overlay, before the visual offset.
+		const cases: [string, number, Quat][] = [
+			['12d20-1', 3, [-0.26352245, -0.73590016, -0.00680683, 0.623667]],
+			['12d20-1', 4, [0.29861778, 0.21316502, 0.83491272, 0.4102546]],
+			['24d6-31', 6, [-0.77398683, -0.40592504, -0.46039275, 0.15558842]],
+			['120d6-2', 1, [0.20772077, 0.8846044, -0.38745898, -0.1555721]],
+			['120d6-23', 1, [-0.49911127, -0.7491197, 0.14484157, -0.4107658]]
+		]
+		for(const [seed, value, physical] of cases) {
+			const type = seed.includes('d20') ? 'd20' : 'd6'
+			const shape = shapeOf(type)
+			const pose = qnormalize(physical)
+			const landed = readFace(shape, pose)
+			assert.ok(landed.alignment < 0.966)
+			const offset = chooseValueSymmetry(shape, pose, value, landed.face, orientation[type]![value])
+			assert.ok(offset)
+			assert.equal(readFace(shape, qmul(pose, offset)).face.value, value, seed)
 		}
 	})
 })

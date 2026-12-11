@@ -4,6 +4,8 @@ Todas as mudanças relevantes deste projeto são registradas aqui. O formato seg
 
 ## [Não publicado]
 
+## [3.0.0-alpha.2] - 2026-12-11
+
 ### Adicionado
 
 - visual das skins: cada momento das partículas aceita até 4 emissores em
@@ -28,8 +30,17 @@ Todas as mudanças relevantes deste projeto são registradas aqui. O formato seg
 
 ### Alterado
 
+- O carregamento do modelo, do material e das orientações dos números pode ocorrer em paralelo.
+- Mudar a aparência preserva o cache dos temas cujos caminhos continuam iguais.
+- O renderizador evita redefinir o tamanho do canvas quando as dimensões em pixels permanecem iguais.
+- A pontuação dos metadados de quatro temas simbólicos foi alinhada à aplicação.
 - adaptadores: o d3 genérico deixa de ser convertido em d6 e é apresentado
   como d3.
+
+### Corrigido
+
+- Em pousos sobre arestas, o motor confere a face após a rotação visual e tenta outras simetrias quando o número diverge. A trajetória física é preservada.
+- Uma requisição antiga que falha após a troca do caminho do tema deixa de remover a nova configuração do cache.
 
 ## [3.0.0-alpha.1] - 2026-11-16
 

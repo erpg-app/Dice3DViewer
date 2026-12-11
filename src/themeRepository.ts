@@ -100,11 +100,16 @@ export class ThemeRepository {
 	}
 
 	updateOptions(options: Readonly<RequiredViewerOptions>): void {
-		const pathsChanged = options.assetPath !== this.#options.assetPath
-			|| options.origin !== this.#options.origin
-			|| options.externalThemes !== this.#options.externalThemes
+		const previous = this.#options
 		this.#options = options
-		if(pathsChanged) this.#cache.clear()
+		if(options.assetPath !== previous.assetPath || options.origin !== previous.origin) {
+			this.#cache.clear()
+			return
+		}
+		// Normalizing even a color change creates a fresh externalThemes object.
+		for(const theme of this.#cache.keys()) {
+			if(options.externalThemes[theme] !== previous.externalThemes[theme]) this.#cache.delete(theme)
+		}
 	}
 
 	load(theme: string): Promise<ResolvedThemeConfig> {
@@ -112,15 +117,18 @@ export class ThemeRepository {
 		if(cached) return cached
 		const pending = this.#fetch(theme)
 		this.#cache.set(theme, pending)
-		pending.catch(() => this.#cache.delete(theme))
+		pending.catch(() => {
+			if(this.#cache.get(theme) === pending) this.#cache.delete(theme)
+		})
 		return pending
 	}
 
 	async #fetch(theme: string): Promise<ResolvedThemeConfig> {
-		const externalPath = this.#options.externalThemes[theme]
+		const { origin, assetPath, externalThemes } = this.#options
+		const externalPath = externalThemes[theme]
 		const basePath = externalPath
 			? externalPath.replace(/\/$/, '')
-			: `${this.#options.origin}${this.#options.assetPath}themes/${theme}`.replace(/\/$/, '')
+			: `${origin}${assetPath}themes/${theme}`.replace(/\/$/, '')
 		const response = await fetch(`${basePath}/theme.config.json`)
 		if(!response.ok) {
 			throw new Error(`Unable to fetch config for theme '${theme}' (${response.status} ${response.statusText}).`)
@@ -128,7 +136,7 @@ export class ThemeRepository {
 		const raw = assertThemeConfig(await response.json(), theme)
 		const meshFile = typeof raw.meshFile === 'string' ? raw.meshFile : 'default.json'
 		const meshName = meshFile.replace(/\.[^.]+$/, '')
-		const fallbackCoinBase = `${this.#options.origin}${this.#options.assetPath}themes/default`.replace(/\/$/, '')
+		const fallbackCoinBase = `${origin}${assetPath}themes/default`.replace(/\/$/, '')
 		const coin = raw.coin ?? {
 			...DEFAULT_COIN_THEME,
 			front: { ...DEFAULT_COIN_THEME.front, texture: `${fallbackCoinBase}/${DEFAULT_COIN_THEME.front.texture}` },
@@ -141,7 +149,7 @@ export class ThemeRepository {
 			meshName,
 			meshFilePath: typeof raw.meshFile === 'string'
 				? `${basePath}/${meshFile}`
-				: `${this.#options.origin}${this.#options.assetPath}themes/default/default.json`,
+				: `${fallbackCoinBase}/default.json`,
 			coin: Object.freeze({
 				...coin,
 				front: Object.freeze({ ...coin.front }),

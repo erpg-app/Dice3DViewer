@@ -296,7 +296,6 @@ export class SceneRenderer implements DisplayRenderer {
 		if(signal.aborted) throw new DisplayCancelledError()
 		const configs = await this.#loadThemes([...plan.definitions.values()].map(definition => definition.theme))
 		if(signal.aborted) throw new DisplayCancelledError()
-		if(signal.aborted) throw new DisplayCancelledError()
 		const options = this.#options!
 		const progress = createTimelineProgressTracker(plan)
 		const handles = new Map<string, Handle>()
@@ -411,8 +410,13 @@ export class SceneRenderer implements DisplayRenderer {
 		this.#width = Math.max(1, width)
 		this.#height = Math.max(1, height)
 		const ratio = Math.min((this.#options ?? this.#context.options).maxPixelRatio, pixelRatio)
-		this.#context.canvas.width = Math.max(1, Math.round(this.#width * ratio))
-		this.#context.canvas.height = Math.max(1, Math.round(this.#height * ratio))
+		const canvas = this.#context.canvas
+		const w = Math.max(1, Math.round(this.#width * ratio))
+		const h = Math.max(1, Math.round(this.#height * ratio))
+		// Assigning an unchanged size still resets the drawing buffer.
+		if(canvas.width === w && canvas.height === h) return
+		if(canvas.width !== w) canvas.width = w
+		if(canvas.height !== h) canvas.height = h
 		this.#requestRender()
 	}
 
@@ -596,13 +600,14 @@ export class SceneRenderer implements DisplayRenderer {
 			})
 			return { die: normalized, config, entries }
 		}
-		const model = await assets.loadModel(config.meshFilePath)
-		const orientation = await assets.glyphOrientation(config)
 		const values = this.#bodyValues(normalized.sides, normalized.value)
 		const types: ModelDieType[] = normalized.sides === 100 ? ['d100', 'd10'] : [`d${normalized.sides}` as ModelDieType]
 		for(const [index, type] of types.entries()) {
-			if(!model.geometry.get(type)) throw new Error(`${type} is unavailable in theme '${config.theme}'.`)
 			const made = recipe(type)
+			// The visual shares the model promise. Textures and glyphs can start immediately.
+			const [visual, model, orientation] = await Promise.all([
+				this.#buildVisual(made), assets.loadModel(config.meshFilePath), assets.glyphOrientation(config)
+			])
 			entries.push({
 				...base,
 				dieId: normalized.id,
@@ -610,7 +615,7 @@ export class SceneRenderer implements DisplayRenderer {
 				sides: type === 'd100' ? 100 : Number(type.slice(1)),
 				value: values[index]!,
 				shape: assets.shapeFor(model, type, options.scale * options.colliderScale),
-				visual: await this.#buildVisual(made),
+				visual,
 				recipe: made,
 				accentColor: normalized.themeColor,
 				glyphUps: orientation.get(type)
@@ -654,25 +659,9 @@ export class SceneRenderer implements DisplayRenderer {
 		const options = this.#options!
 		const explode = options.timeline.effects.explode
 		return {
+			...options,
 			width: this.#width,
 			height: this.#height,
-			scale: options.scale,
-			startingHeight: options.startingHeight,
-			spawnSpacing: options.spawnSpacing,
-			spawnHeightStep: options.spawnHeightStep,
-			spawnOverscan: options.spawnOverscan,
-			throwForce: options.throwForce,
-			spinForce: options.spinForce,
-			delay: options.delay,
-			aggressiveThrowChance: options.aggressiveThrowChance,
-			landingSpread: options.landingSpread,
-			wallPadding: options.wallPadding,
-			gravity: options.gravity,
-			friction: options.friction,
-			restitution: options.restitution,
-			linearDamping: options.linearDamping,
-			angularDamping: options.angularDamping,
-			settleTimeout: options.settleTimeout,
 			burstHeight: explode.burstHeight,
 			spread: explode.spread
 		}

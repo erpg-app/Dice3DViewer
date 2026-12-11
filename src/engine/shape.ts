@@ -4,7 +4,9 @@ import {
 	dot,
 	length,
 	normalize,
+	qconj,
 	qdot,
+	qmul,
 	qrot,
 	quatFromBasis,
 	quatFromUnitVectors,
@@ -262,8 +264,15 @@ export const chooseValueSymmetry = (
 ): Quat | null => {
 	for(const target of shape.faces) {
 		if(target.value !== value) continue
-		const symmetry = chooseSymmetry(shape, orientation, target, landed, readUp ?? target.readUp)
-		if(symmetry) return symmetry
+		const symmetry = chooseSymmetry(shape, orientation, target, landed, readUp)
+		if(!symmetry) continue
+		// On an edge, a slightly asymmetric exported hull can put the neighbouring
+		// face above the intended one. Only search alternatives when this happens.
+		// Inverse rotations are valid symmetries too, with different rounding errors.
+		const showsValue = (g: Quat) => readFace(shape, qmul(orientation, g)).face.value === value
+		if(showsValue(symmetry)) return symmetry
+		const symmetries = shape.symmetries.concat(shape.symmetries.map(qconj)).filter(showsValue)
+		return chooseSymmetry({ ...shape, symmetries }, orientation, target, landed, readUp) ?? symmetry
 	}
 	return null
 }
